@@ -14,19 +14,19 @@ dev-post-build:
 
 dev-base-build:
 	@echo "\n\n\nBuilding base image.."
-	docker build -f docker_management/backend/dev.base.Dockerfile -t beiwe-server-dev-base .
+	docker build -f docker_management/backend/Dockerfile --target beiwe-server-base --build-arg PYTHON_VERSION=3.12 --build-arg PYTHON_SLIM_TAG=3.12-slim -t beiwe-server-dev-base .
 
 dev-build:
 	@echo "\n\n\nBuilding images and running containers.."
-	docker compose -f docker_management/dev.docker-compose.yml --env-file docker_management/.envs/.env.dev up --build $(args)
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.override.yml --env-file docker_management/.envs/.env.dev up --build $(args)
 
 dev-migrate:
 	@echo "\n\n\nMigrating database.."
-	docker compose -f docker_management/dev.docker-compose.yml --env-file docker_management/.envs/.env.dev exec -u 0 web python manage.py migrate --noinput
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.override.yml --env-file docker_management/.envs/.env.dev exec -u 0 web python manage.py migrate --noinput
 
 dev-collect-static:
 	@echo "\n\n\nCollecting static files.."
-	docker compose -f docker_management/dev.docker-compose.yml --env-file docker_management/.envs/.env.dev exec -u 0 web python manage.py collectstatic --no-input --clear
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.override.yml --env-file docker_management/.envs/.env.dev exec -u 0 web python manage.py collectstatic --no-input --clear
 
 prod-up-build-detach:
 	$(MAKE) prod-base-build
@@ -44,16 +44,16 @@ prod-post-build:
 
 prod-base-build:
 	@echo "\n\n\nBuilding base image.."
-	docker build -f docker_management/backend/prod.base.Dockerfile -t beiwe-server-prod-base .
+	docker build -f docker_management/backend/Dockerfile --target beiwe-server-base --build-arg PYTHON_VERSION=3.8.19 --build-arg PYTHON_SLIM_TAG=3.8.19-slim -t beiwe-server-prod-base .
 
 prod-build:
 	@echo "\n\n\nBuilding images and running containers.."
-	docker compose -f docker_management/prod.docker-compose.yml --env-file docker_management/.envs/.env.prod up --build $(args)
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.prod.yml --env-file docker_management/.envs/.env.prod up --build $(args)
 
 prod-migrate:
 	@echo "\n\n\nMigrating database.."
-	docker compose -f docker_management/prod.docker-compose.yml --env-file docker_management/.envs/.env.prod exec -u 0 web python manage.py migrate --noinput
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.prod.yml --env-file docker_management/.envs/.env.prod exec -u 0 web python manage.py migrate --noinput
 
 prod-collect-static:
 	@echo "\n\n\nCollecting static files.."
-	docker compose -f docker_management/prod.docker-compose.yml --env-file docker_management/.envs/.env.prod exec -u 0 web python manage.py collectstatic --no-input --clear
+	docker compose -f docker_management/docker-compose.yml -f docker_management/docker-compose.prod.yml --env-file docker_management/.envs/.env.prod exec -u 0 web python manage.py collectstatic --no-input --clear

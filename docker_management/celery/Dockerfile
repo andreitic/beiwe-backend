@@ -1,10 +1,13 @@
-FROM ubuntu:latest
+ARG UBUNTU_TAG=24.04
+
+FROM ubuntu:${UBUNTU_TAG}
 
 ARG RABBITMQ_PORT
 ARG RABBITMQ_PASSWORD
 ARG pyenv="/home/ubuntu/.pyenv/bin/pyenv"
 ARG pyenv_env_name="beiwe"
-ARG python_version="3.8.19"
+ARG python_version="3.12.12"
+ARG ENV_FILE=".envs/.env.dev"
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV python="/home/ubuntu/.pyenv/versions/$python_version/envs/beiwe/bin/python"
@@ -34,9 +37,8 @@ RUN curl https://pyenv.run | bash >> server_log.log && \
     $python -m pip install -r ./requirements.txt >> server_log.log && \
     $python -m pip install python-dotenv
 
-COPY docker_management/.envs/.env.dev .env
+COPY docker_management/${ENV_FILE} .env
 
 USER root
 RUN ./cluster_management/pushed_files/install_celery_worker.sh >> server_log.log && \
-    cp /etc/supervisord.conf /etc/supervisor/supervisord.conf && \
     crontab ./cluster_management/pushed_files/cron_manager.txt

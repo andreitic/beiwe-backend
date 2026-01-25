@@ -1,0 +1,114 @@
+services:
+  storage:
+    image: minio/minio
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+    env_file:
+      - .envs/.env.dev
+    volumes:
+      - storage_data:/data
+    ports:
+      - "9001:9001"
+    expose:
+      - 9000
+    command: minio server /data --console-address ":9001"
+    healthcheck:
+      test: [ "CMD", "mc", "ready", "local" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  storage-client:
+    image: minio/mc
+    environment:
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set storage http://storage:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
+      /usr/bin/mc rm -r --force storage/${S3_BUCKET};
+      /usr/bin/mc mb storage/${S3_BUCKET};
+      /usr/bin/mc anonymous set public storage/${S3_BUCKET};
+      exit 0;
+      "
+    env_file:
+      - .envs/.env.dev
+    depends_on:
+      storage:
+        condition: service_healthy
+
+  postgres:
+    env_file:
+      - .envs/.env.dev
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  web:
+    build:
+      args:
+        - PYTHON_VERSION=3.12
+        - PYTHON_SLIM_TAG=3.12-slim
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - S3_ENDPOINT=${S3_ENDPOINT}
+      - SYSADMIN_EMAILS=${SYSADMIN_EMAILS}
+      - BEIWE_SERVER_AWS_ACCESS_KEY_ID=${MINIO_ACCESS_KEY}
+      - BEIWE_SERVER_AWS_SECRET_ACCESS_KEY=${MINIO_SECRET_KEY}
+      - RUNNING_IN_DOCKER=true
+    env_file:
+      - .envs/.env.dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage-client:
+        condition: service_completed_successfully
+
+  nginx:
+    build:
+      args:
+        - MODE=dev
+    env_file:
+      - .envs/.env.dev
+    volumes:
+      - static_volume:/www/static/
+    ports:
+      - "80:80"
+    depends_on:
+      - web
+
+  rabbitmq:
+    env_file:
+      - .envs/.env.dev
+
+  celery:
+    build:
+      args:
+        - RABBITMQ_PORT=${RABBITMQ_PORT}
+        - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+        - UBUNTU_TAG=24.04
+        - ENV_FILE=.envs/.env.dev
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - S3_ENDPOINT=${S3_ENDPOINT}
+      - SYSADMIN_EMAILS=${SYSADMIN_EMAILS}
+      - BEIWE_SERVER_AWS_ACCESS_KEY_ID=${MINIO_ACCESS_KEY}
+      - BEIWE_SERVER_AWS_SECRET_ACCESS_KEY=${MINIO_SECRET_KEY}
+      - RUNNING_IN_DOCKER=true
+    env_file:
+      - .envs/.env.dev
+    depends_on:
+      - nginx
+      - rabbitmq
+
+volumes:
+  storage_data:

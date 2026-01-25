@@ -1,0 +1,75 @@
+services:
+  certbot:
+    image: certbot/certbot
+    env_file:
+      - .envs/.env.prod
+    volumes:
+      - /etc/letsencrypt/:/etc/letsencrypt/
+      - /var/lib/letsencrypt:/var/lib/letsencrypt
+    command: certonly --standalone --email ${SYSADMIN_EMAILS} --domain ${PUBLIC_DOMAIN_NAME} --agree-tos --no-eff-email --keep-until-expiring
+    ports:
+      - "80:80"
+      - "443:443"
+
+  postgres:
+    env_file:
+      - .envs/.env.prod
+    depends_on:
+      certbot:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      args:
+        - PYTHON_VERSION=3.8.19
+        - PYTHON_SLIM_TAG=3.8.19-slim
+    environment:
+      - RUNNING_IN_DOCKER=True
+      - DOMAIN_NAME=${DOMAIN_NAME}
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - SYSADMIN_EMAILS=${SYSADMIN_EMAILS}
+    env_file:
+      - .envs/.env.prod
+
+  nginx:
+    build:
+      args:
+        - PUBLIC_DOMAIN_NAME=${PUBLIC_DOMAIN_NAME}
+        - MODE=prod
+    env_file:
+      - .envs/.env.prod
+    environment:
+      - PUBLIC_DOMAIN_NAME=${PUBLIC_DOMAIN_NAME}
+    volumes:
+      - static_volume:/www/static/
+      - /etc/letsencrypt/:/cert/
+    ports:
+      - "80:80"
+      - "443:443"
+
+  rabbitmq:
+    build:
+      args:
+        - RABBITMQ_USERNAME=${RABBITMQ_USERNAME}
+        - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+    env_file:
+      - .envs/.env.prod
+    depends_on:
+      certbot:
+        condition: service_completed_successfully
+
+  celery:
+    build:
+      args:
+        - RABBITMQ_PORT=${RABBITMQ_PORT}
+        - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+        - UBUNTU_TAG=latest
+        - ENV_FILE=.envs/.env.prod
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - SYSADMIN_EMAILS=${SYSADMIN_EMAILS}
+    env_file:
+      - .envs/.env.prod
